@@ -78,6 +78,9 @@ type Agent struct {
 	totalFlagged int
 	totalBlocked int
 
+	// flushSeen is the last State.FlushedAt already applied.
+	flushSeen time.Time
+
 	feedMu           sync.RWMutex
 	feedEntries      []feed.Entry
 	blocklistEntries []feed.Entry
@@ -112,8 +115,9 @@ func (a *Agent) Run(ctx context.Context) error {
 		return err
 	}
 
+	a.applyFlush(state)
 	if a.Config.Enforce {
-		if err := a.Firewall.Init(ctx); err != nil {
+		if err := a.syncFirewall(ctx); err != nil {
 			return fmt.Errorf("firewall init: %w", err)
 		}
 		if !state.Enforcing {
@@ -204,6 +208,11 @@ func (a *Agent) Run(ctx context.Context) error {
 			a.reconcileState(ctx)
 		case <-summaryTicker.C:
 			a.emitSummary(time.Now())
+			if a.Config.Enforce {
+				if err := a.syncFirewall(ctx); err != nil {
+					a.emit(time.Now(), "error", "firewall check failed: %v", err)
+				}
+			}
 		case <-heartbeatTicker.C:
 			if a.Uploader != nil {
 				go a.sendHeartbeat(ctx)
@@ -317,9 +326,15 @@ func (a *Agent) reconcileState(ctx context.Context) {
 	if err != nil {
 		return
 	}
+	if a.applyFlush(state) && a.Config.Enforce && state.Enforcing {
+		// Flush removed the table itself; recreate it so new blocks work.
+		if err := a.syncFirewall(ctx); err != nil {
+			a.emit(time.Now(), "error", "firewall init after flush failed: %v", err)
+		}
+	}
 	switch {
 	case state.Enforcing && !a.Config.Enforce:
-		if err := a.Firewall.Init(ctx); err != nil {
+		if err := a.syncFirewall(ctx); err != nil {
 			a.emit(time.Now(), "error", "enforce --on requested but firewall init failed: %v", err)
 			return
 		}
@@ -329,6 +344,72 @@ func (a *Agent) reconcileState(ctx context.Context) {
 		a.Config.Enforce = false
 		a.emit(time.Now(), "mode", "observe · enforcement turned off (agent enforce --off) — already-blocked IPs remain blocked, run `agent flush` to remove them")
 	}
+}
+
+// applyFlush forgets blocks and scores from before the last `agent
+// flush`, so flushed addresses start clean. It reports whether there
+// was a new flush to apply.
+func (a *Agent) applyFlush(state State) bool {
+	if state.FlushedAt == nil || !state.FlushedAt.After(a.flushSeen) {
+		return false
+	}
+	offenders, err := a.Store.ListOffenders()
+	if err != nil {
+		a.emit(time.Now(), "error", "could not apply flush: %v", err)
+		return false
+	}
+	for _, o := range offenders {
+		if !o.Blocked || (o.BlockedAt != nil && o.BlockedAt.After(*state.FlushedAt)) {
+			continue
+		}
+		o.Blocked, o.BlockedAt, o.ViaFail2ban = false, nil, false
+		if err := a.Store.PutOffender(o); err != nil {
+			a.emit(time.Now(), "error", "could not apply flush to %s: %v", o.IP, err)
+			return false
+		}
+	}
+	a.windows = make(map[string]*Window)
+	a.flushSeen = *state.FlushedAt
+	return true
+}
+
+// syncBatch bounds how many addresses go into one firewall command.
+const syncBatch = 1000
+
+// syncFirewall makes the live firewall match the recorded blocks:
+// firewall rules don't survive a reboot (or another tool resetting the
+// ruleset), but the offender store does.
+func (a *Agent) syncFirewall(ctx context.Context) error {
+	if err := a.Firewall.Init(ctx); err != nil {
+		return err
+	}
+	offenders, err := a.Store.ListOffenders()
+	if err != nil {
+		return err
+	}
+	live, err := a.Firewall.List(ctx)
+	if err != nil {
+		return err
+	}
+	present := make(map[netip.Addr]bool, len(live))
+	for _, t := range live {
+		present[t.Addr.Addr()] = true
+	}
+	var missing []firewall.Target
+	for _, o := range offenders {
+		if o.Blocked && !o.ViaFail2ban && !present[o.IP] {
+			missing = append(missing, firewall.Target{Addr: netip.PrefixFrom(o.IP, o.IP.BitLen())})
+		}
+	}
+	for i := 0; i < len(missing); i += syncBatch {
+		if err := a.Firewall.Block(ctx, missing[i:min(i+syncBatch, len(missing))]); err != nil {
+			return fmt.Errorf("restore blocks: %w", err)
+		}
+	}
+	if len(missing) > 0 {
+		a.emit(time.Now(), "block", "restored %d recorded block(s) missing from the firewall", len(missing))
+	}
+	return nil
 }
 
 // refreshFeeds re-fetches every configured, key-satisfied feed
@@ -469,6 +550,8 @@ func (a *Agent) handleEvent(ctx context.Context, ev logsource.Event) {
 		Sources:   win.Sources(),
 		Blocked:   existing.Blocked,
 		BlockedAt: existing.BlockedAt,
+
+		ViaFail2ban: existing.ViaFail2ban,
 	}
 	if !found || offender.FirstSeen.IsZero() {
 		offender.FirstSeen = now
@@ -477,8 +560,17 @@ func (a *Agent) handleEvent(ctx context.Context, ev logsource.Event) {
 	// Sticky blocking: once Blocked=true, only `agent flush` (removes
 	// the real firewall rule) changes that — a windowed score dipping
 	// back under threshold later never auto-unblocks.
-	if nowEligible && !wasEligible && !offender.Blocked {
+	//
+	// While enforcing, any eligible unblocked offender is blocked, not
+	// just one crossing the threshold right now: it may have crossed
+	// during dry run, or an earlier block attempt may have failed. A
+	// fail2ban ban can expire, so those are re-checked on each crossing.
+	crossed := nowEligible && !wasEligible
+	if crossed && !offender.Blocked {
 		a.totalFlagged++
+	}
+	if (nowEligible && !offender.Blocked && (crossed || a.Config.Enforce)) ||
+		(crossed && offender.ViaFail2ban && a.Config.Enforce) {
 		a.block(ctx, &offender, win, ev, now)
 	}
 
@@ -497,6 +589,7 @@ func (a *Agent) block(ctx context.Context, offender *store.Offender, win *Window
 		blockedAt := now
 		offender.Blocked = true
 		offender.BlockedAt = &blockedAt
+		offender.ViaFail2ban = true
 		a.totalBlocked++
 		a.emit(now, "block", "%-15s already banned by fail2ban, skipping duplicate rule", ev.IP)
 		return
@@ -509,6 +602,7 @@ func (a *Agent) block(ctx context.Context, offender *store.Offender, win *Window
 	blockedAt := now
 	offender.Blocked = true
 	offender.BlockedAt = &blockedAt
+	offender.ViaFail2ban = false
 	a.totalBlocked++
 	a.emit(now, "block", "%-15s (%s)", ev.IP, reason)
 }

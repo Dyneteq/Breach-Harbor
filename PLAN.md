@@ -34,6 +34,11 @@ its M1 refinements are folded into the M1 section below).
     match of the example transcripts in this doc's "Full CLI command tree" section — the
     *substance* (dry-run countdown, per-source probe rows, WOULD BLOCK/BLOCKED lines, live top
     table) is all there; exact spacing/phrasing was not chased line-for-line.
+  - *Update, 2026-12-26:* the systemd unit and the SSH brute-force demo below have since been run on
+    Ubuntu 24.04 (real systemd, sshd and nftables, booted in a container). That run found that the
+    nftables chain was never created up to v0.6.1, so nothing was blocked; now fixed. Known
+    remaining gap: a server with password login disabled logs `Invalid user`, not
+    `Failed password`, so the agent sees no SSH attacks there.
   - The systemd unit (`internal/agent/systemd.go`) is **unverified on a real Linux/systemd host** —
     no such machine was available in the environment that built it. `AmbientCapabilities=
     CAP_NET_ADMIN CAP_NET_RAW` sufficing for nft/ipset without full root is a real open question;

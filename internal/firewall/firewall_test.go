@@ -95,17 +95,18 @@ func TestNFTables_Init_CreatesDedicatedTableOnly(t *testing.T) {
 	}
 }
 
-func TestNFTables_Init_IsIdempotent(t *testing.T) {
+func TestNFTables_Init_DoesNotDuplicateRules(t *testing.T) {
 	fr := &fakeRunner{run: func(ctx context.Context, name string, args ...string) ([]byte, error) {
-		// Table already exists.
+		if args[0] == "list" && args[1] == "chain" {
+			return []byte("ip saddr @blocked4 drop\nip6 saddr @blocked6 drop\n"), nil
+		}
 		return nil, nil
 	}}
-	b := NewNFTables(fr)
-	if err := b.Init(context.Background()); err != nil {
+	if err := NewNFTables(fr).Init(context.Background()); err != nil {
 		t.Fatalf("Init: %v", err)
 	}
-	if len(fr.calls) != 1 {
-		t.Fatalf("expected only the existence check when table already exists, got %d calls: %+v", len(fr.calls), fr.calls)
+	if containsCall(fr.calls, "nft", "add rule") {
+		t.Errorf("rules already present must not be added again, got %+v", fr.calls)
 	}
 }
 

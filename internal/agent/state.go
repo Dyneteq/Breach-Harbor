@@ -25,6 +25,9 @@ type State struct {
 	Enforcing      bool       `json:"enforcing"`
 	EnforcingSince *time.Time `json:"enforcing_since,omitempty"`
 	PID            int        `json:"pid"`
+	// FlushedAt is when `agent flush` last removed every rule. Blocks
+	// made before it are forgotten rather than restored.
+	FlushedAt *time.Time `json:"flushed_at,omitempty"`
 }
 
 func statePath(dataDir string) string { return filepath.Join(dataDir, "agent-state.json") }
@@ -45,6 +48,21 @@ func LoadState(dataDir string) (State, error) {
 		return State{}, fmt.Errorf("corrupt agent state file %s: %w", statePath(dataDir), err)
 	}
 	return s, nil
+}
+
+// RecordFlush notes that every firewall rule was just removed, so a
+// running (or later started) agent forgets those blocks instead of
+// putting them back. A data directory no agent has used is left alone.
+func RecordFlush(dataDir string, now time.Time) error {
+	if _, err := os.Stat(statePath(dataDir)); os.IsNotExist(err) {
+		return nil
+	}
+	s, err := LoadState(dataDir)
+	if err != nil {
+		return err
+	}
+	s.FlushedAt = &now
+	return SaveState(dataDir, s)
 }
 
 // SaveState writes state atomically (write-to-temp, then rename). The

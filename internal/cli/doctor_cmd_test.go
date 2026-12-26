@@ -33,8 +33,8 @@ func TestDataDirCheck_UsesAgentDefaultDataDir(t *testing.T) {
 	if c.Name != "Data directory" {
 		t.Errorf("Name = %q, want %q", c.Name, "Data directory")
 	}
-	if c.Status != "ok" && c.Status != "fail" {
-		t.Errorf("Status = %q, want ok or fail", c.Status)
+	if c.Status != "ok" && c.Status != "skip" {
+		t.Errorf("Status = %q, want ok or skip", c.Status)
 	}
 }
 

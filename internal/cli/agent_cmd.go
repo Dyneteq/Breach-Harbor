@@ -5,7 +5,9 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"time"
 
+	"github.com/Dyneteq/Breach-Harbor/internal/agent"
 	"github.com/Dyneteq/Breach-Harbor/internal/firewall"
 )
 
@@ -69,6 +71,7 @@ func runAgentFlush(ctx context.Context, args []string, stdout, stderr io.Writer)
 	fs.SetOutput(stderr)
 	firewallName := fs.String("firewall", "auto", "firewall backend: nft, ipset, iptables-nft, ufw, pf, or auto")
 	jsonOut := fs.Bool("json", false, "output as JSON")
+	dataDir := fs.String("data-dir", agent.DefaultDataDir(), "agent data directory")
 	yes := fs.Bool("yes", false, "actually remove rules (without this flag, only reports what would be removed)")
 	if err := fs.Parse(args); err != nil {
 		return 2
@@ -98,6 +101,10 @@ func runAgentFlush(ctx context.Context, args []string, stdout, stderr io.Writer)
 
 	if err := backend.Flush(ctx); err != nil {
 		printErr(stderr, fail(err, "re-run with elevated privileges: sudo breachharbor agent flush --yes"))
+		return 1
+	}
+	if err := agent.RecordFlush(*dataDir, time.Now()); err != nil {
+		printErr(stderr, fail(err, "rules were removed, but a running agent may restore them; check --data-dir permissions"))
 		return 1
 	}
 

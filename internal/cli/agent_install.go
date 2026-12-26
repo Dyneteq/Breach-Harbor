@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"runtime"
+	"time"
 
 	"github.com/Dyneteq/Breach-Harbor/internal/agent"
 	"github.com/Dyneteq/Breach-Harbor/internal/firewall"
@@ -82,6 +83,10 @@ func runAgentUninstall(ctx context.Context, args []string, stdout, stderr io.Wri
 	if backend, err := firewall.Detect(ctx, *firewallName); err == nil {
 		if err := backend.Flush(ctx); err != nil {
 			printErr(stderr, fail(err, "run `breachharbor agent flush --yes` manually to finish removing rules"))
+			return 1
+		}
+		if err := agent.RecordFlush(*dataDir, time.Now()); err != nil {
+			printErr(stderr, fail(err, "rules were removed, but a reinstalled agent may restore them; check --data-dir permissions"))
 			return 1
 		}
 	}
