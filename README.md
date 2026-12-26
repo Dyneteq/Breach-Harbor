@@ -123,7 +123,8 @@ Static binary, no CGO, ~8MB image. Healthcheck is just `breachharbor doctor --js
 - Nothing leaves the machine unless you run `breachharbor agent enroll <url>`; `doctor` shows
   exactly what would be sent and where.
 - No AI/ML. Detection is plain rules plus free public threat feeds (Spamhaus, FireHOL, Tor exit
-  nodes).
+  nodes, and [NetAPI's compromised IPs](https://netapi.com/compromised-ips/), CC BY 4.0, used by
+  the agent only to score IPs it has already seen; disable with `--feed netapi=off`).
 
 ## Contributing
 

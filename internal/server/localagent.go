@@ -247,6 +247,7 @@ func (m *LocalAgentManager) Start(userID uint) error {
 		feed.NewCachedProvider(feed.NewSpamhaus(), cfg.DataDir, 0),
 		feed.NewCachedProvider(feed.NewFirehol(), cfg.DataDir, 0),
 		feed.NewCachedProvider(feed.NewTor(), cfg.DataDir, 0),
+		feed.NewCachedProvider(feed.NewNetAPI(), cfg.DataDir, 0),
 	}
 
 	m.resetLog()

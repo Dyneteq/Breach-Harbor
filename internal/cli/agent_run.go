@@ -102,6 +102,7 @@ func runAgentRun(ctx context.Context, args []string, stdout, stderr io.Writer) i
 		feed.NewCachedProvider(feed.NewSpamhaus(), cfg.DataDir, 0),
 		feed.NewCachedProvider(feed.NewFirehol(), cfg.DataDir, 0),
 		feed.NewCachedProvider(feed.NewTor(), cfg.DataDir, 0),
+		feed.NewCachedProvider(feed.NewNetAPI(), cfg.DataDir, 0),
 		feed.NewCachedProvider(feed.NewAbuseIPDB(cfg.AbuseIPDBKey), cfg.DataDir, 0),
 	}
 

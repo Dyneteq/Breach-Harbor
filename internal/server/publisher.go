@@ -16,6 +16,9 @@ import (
 // already cross-references locally (internal/agent's Feeds field) —
 // the server publishes the same coverage so an enrolled agent gets
 // equivalent protection even with its own local feeds disabled.
+// NetAPI is deliberately left out: it is ~30k single IPs rebuilt
+// hourly, so publishing it would push that many firewall rules to every
+// enrolled agent. Agents still use it locally to score IPs they see.
 func (s *Server) serverFeedProviders() []feed.Provider {
 	return []feed.Provider{
 		feed.NewCachedProvider(feed.NewSpamhaus(), s.cfg.DataDir, 15*time.Minute),

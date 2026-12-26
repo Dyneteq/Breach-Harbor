@@ -186,6 +186,7 @@ var feedReachabilityTargets = []struct{ name, url string }{
 	{"spamhaus.org", "https://www.spamhaus.org/drop/drop.txt"},
 	{"firehol iblocklist mirror", "https://iplists.firehol.org/files/firehol_level1.netset"},
 	{"check.torproject.org", "https://check.torproject.org/torbulkexitlist"},
+	{"netapi.com", "https://netapi.com/api2/netapi-compromised-ips.txt"},
 }
 
 // feedChecks probes each feed endpoint for bare network reachability.
