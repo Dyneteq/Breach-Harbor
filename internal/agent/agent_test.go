@@ -602,3 +602,74 @@ func TestState_SaveLoad_RoundTrip(t *testing.T) {
 		t.Errorf("EnforcingSince = %v, want %v", got.EnforcingSince, now)
 	}
 }
+
+func TestAgent_FlaggedInDryRun_BlockedOnceEnforcing(t *testing.T) {
+	a, _, fw, _ := newTestAgent(t, false)
+	ip := mustAddr(t, "203.0.113.44")
+	for i := 0; i < 5; i++ {
+		a.handleEvent(context.Background(), sshEvent(ip))
+	}
+	a.Config.Enforce = true
+	a.handleEvent(context.Background(), sshEvent(ip))
+	if fw.blockCalls != 1 {
+		t.Errorf("blockCalls = %d, want 1 on the first event after enforcing", fw.blockCalls)
+	}
+}
+
+func TestAgent_SyncFirewall_RestoresOnlyMissingOwnBlocks(t *testing.T) {
+	a, st, fw, _ := newTestAgent(t, true)
+	now := time.Now()
+	live, lost, f2b := mustAddr(t, "203.0.113.1"), mustAddr(t, "203.0.113.2"), mustAddr(t, "203.0.113.3")
+	for _, o := range []store.Offender{
+		{IP: live, Blocked: true, BlockedAt: &now},
+		{IP: lost, Blocked: true, BlockedAt: &now},
+		{IP: f2b, Blocked: true, BlockedAt: &now, ViaFail2ban: true},
+		{IP: mustAddr(t, "203.0.113.4")},
+	} {
+		if err := st.PutOffender(o); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fw.blocked = []firewall.Target{{Addr: netip.PrefixFrom(live, 32)}}
+	if err := a.syncFirewall(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if len(fw.blocked) != 2 || fw.blocked[1].Addr.Addr() != lost {
+		t.Errorf("blocked = %v, want only %s restored", fw.blocked, lost)
+	}
+}
+
+func TestAgent_Flush_ForgetsBlocksThenBlocksAgain(t *testing.T) {
+	a, st, fw, _ := newTestAgent(t, true)
+	ctx := context.Background()
+	if err := SaveState(a.Config.DataDir, State{Enforcing: true}); err != nil {
+		t.Fatal(err)
+	}
+	ip := mustAddr(t, "203.0.113.44")
+	attack := func(n int) {
+		for i := 0; i < n; i++ {
+			a.handleEvent(ctx, sshEvent(ip))
+		}
+	}
+	attack(4)
+
+	fw.blocked = nil
+	if err := RecordFlush(a.Config.DataDir, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	a.reconcileState(ctx)
+	if off, _, _ := st.GetOffender(ip); off.Blocked || len(fw.blocked) != 0 {
+		t.Fatalf("flushed address came back: offender=%+v firewall=%v", off, fw.blocked)
+	}
+	if fw.initCalls == 0 {
+		t.Error("expected the firewall table to be recreated after a flush")
+	}
+	attack(1)
+	if len(fw.blocked) != 0 {
+		t.Error("one failure after a flush must not re-block")
+	}
+	attack(3)
+	if len(fw.blocked) != 1 {
+		t.Errorf("a renewed attack must be blocked again, got %v", fw.blocked)
+	}
+}

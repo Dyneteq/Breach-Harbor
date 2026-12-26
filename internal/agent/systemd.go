@@ -47,11 +47,10 @@ const UnitName = "breachharbor-agent.service"
 // particular distro's nft/iptables still refuse under those
 // capabilities alone.
 //
-// This has NOT been verified against a real systemd host — there is
-// no Linux/systemd machine available in the environment that produced
-// this file. Verify AmbientCapabilities actually suffices for your
-// firewall backend on a real box before relying on the non-root path;
-// --root is the documented fallback if it doesn't.
+// Verified with nftables on Ubuntu 24.04 (systemd 255, booted in a
+// container): install, block, restart, uninstall. The other firewall
+// backends have not been checked under these capabilities; --root is
+// the documented fallback if one doesn't work.
 const unitFileTemplate = `[Unit]
 Description=Breach Harbor agent
 After=network.target
@@ -64,9 +63,8 @@ RestartSec=5
 {{if not .Root}}
 # Attempt to run without full root. nftables/ipset+iptables changes
 # need CAP_NET_ADMIN; ipset/iptables also touch raw sockets, hence
-# CAP_NET_RAW. UNVERIFIED on a real systemd host as of install time —
-# if firewall commands still fail under these capabilities alone,
-# reinstall with --root.
+# CAP_NET_RAW. If firewall commands fail under these capabilities
+# alone, reinstall with --root.
 AmbientCapabilities=CAP_NET_ADMIN CAP_NET_RAW
 CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW
 NoNewPrivileges=true

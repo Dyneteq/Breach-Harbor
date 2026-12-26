@@ -97,7 +97,7 @@
               <span style="color:#9aa0a6">Install</span>
               <button type="button" id="copy-btn" class="copy-btn" style="background:transparent;border:1px solid rgba(255,255,255,0.2);color:#94bce3;font-family:'Barlow Condensed',sans-serif;font-size:13px;letter-spacing:0.12em;text-transform:uppercase;padding:4px 10px;cursor:pointer"><span id="copy-label">Copy</span></button>
             </div>
-            <pre style="margin:0;padding:16px 12px;overflow-x:auto;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:clamp(10.5px,1.12vw,14px);line-height:1.9;color:#e8e9ea"><code><div><span style="color:#5d8fb8;user-select:none">$ </span>curl -fsSL https://get.breachharbor.com | sh</div><div><span style="color:#5d8fb8;user-select:none">$ </span>breachharbor agent run</div></code></pre>
+            <pre style="margin:0;padding:16px 12px;overflow-x:auto;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:clamp(10.5px,1.12vw,14px);line-height:1.9;color:#e8e9ea"><code><div><span style="color:#5d8fb8;user-select:none">$ </span>curl -fsSL https://breachharbor.com/install.sh | sh</div><div><span style="color:#5d8fb8;user-select:none">$ </span>sudo breachharbor agent run</div></code></pre>
           </div>
 
           <p style="margin:0 0 28px;font-size:15px;line-height:1.55;color:#9aa0a6;border-left:2px solid #416180;padding-left:14px;max-width:50ch">Linux, x86-64 and arm64. Needs nftables or iptables and root. About a minute, start to finish.</p>
@@ -464,7 +464,7 @@
 
 <script>
 (function () {
-  var cmd = "curl -fsSL https://get.breachharbor.com | sh\nbreachharbor agent run";
+  var cmd = "curl -fsSL https://breachharbor.com/install.sh | sh\nsudo breachharbor agent run";
   var btn = document.getElementById('copy-btn');
   var label = document.getElementById('copy-label');
   if (!btn || !label) return;

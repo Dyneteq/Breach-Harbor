@@ -23,6 +23,9 @@ type Offender struct {
 	Sources   []string   `json:"sources"`
 	Blocked   bool       `json:"blocked"`
 	BlockedAt *time.Time `json:"blocked_at,omitempty"`
+	// ViaFail2ban means the block is fail2ban's own rule, not one this
+	// agent added, so the agent must not expect it in its firewall table.
+	ViaFail2ban bool `json:"via_fail2ban,omitempty"`
 }
 
 // Observation is one raw event queued for upload to a server once the

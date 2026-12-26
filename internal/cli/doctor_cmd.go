@@ -150,7 +150,7 @@ func dataDirCheck() doctorCheck {
 	if info, err := os.Stat(dir); err == nil && info.IsDir() {
 		return doctorCheck{Name: "Data directory", Status: "ok", Detail: dir}
 	}
-	return doctorCheck{Name: "Data directory", Status: "fail", Detail: fmt.Sprintf("%s: does not exist — create it with: mkdir -p %s", dir, dir)}
+	return doctorCheck{Name: "Data directory", Status: "skip", Detail: dir + ": not created yet — the agent creates it on first run"}
 }
 
 // logSourceChecks reports every logsource.Source's availability, not

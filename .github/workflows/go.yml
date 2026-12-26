@@ -31,6 +31,11 @@ jobs:
       - run: make fmt-check
       - run: make vet
       - run: make test
+      - name: nftables backend against a real kernel
+        run: |
+          sudo apt-get install -y nftables
+          go test -c -o /tmp/firewall.test ./internal/firewall
+          sudo unshare -n env BH_NFT_INTEGRATION=1 /tmp/firewall.test -test.run RealKernel -test.v
 
   build:
     needs: test

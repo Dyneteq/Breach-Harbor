@@ -50,21 +50,40 @@ func (b *NFTables) tableExists(ctx context.Context) bool {
 	return err == nil
 }
 
+// Init creates the table, sets, chain and drop rules, and repairs
+// whichever of them are missing. The table existing is not proof that
+// blocking works: up to v0.6.1 the chain never got created (a syntax
+// error in its definition), which left a table with populated sets and
+// nothing dropping traffic. `add table/set/chain` are no-ops when the
+// object already exists; `add rule` is not, so rules are checked first.
 func (b *NFTables) Init(ctx context.Context) error {
-	if b.tableExists(ctx) {
+	add := func(args ...string) error {
+		if _, err := b.run.Run(ctx, "nft", args...); err != nil {
+			return fmt.Errorf("nft init failed at %q: %w", strings.Join(args, " "), err)
+		}
 		return nil
 	}
-	cmds := [][]string{
+	for _, args := range [][]string{
 		{"add", "table", nftFamily, nftTable},
 		{"add", "set", nftFamily, nftTable, nftSet4, "{", "type", "ipv4_addr;", "flags", "interval;", "}"},
 		{"add", "set", nftFamily, nftTable, nftSet6, "{", "type", "ipv6_addr;", "flags", "interval;", "}"},
-		{"add", "chain", nftFamily, nftTable, nftChain, "{", "type", "filter;", "hook", "input;", "priority", "0;", "policy", "accept;", "}"},
-		{"add", "rule", nftFamily, nftTable, nftChain, "ip", "saddr", "@" + nftSet4, "drop"},
-		{"add", "rule", nftFamily, nftTable, nftChain, "ip6", "saddr", "@" + nftSet6, "drop"},
+		{"add", "chain", nftFamily, nftTable, nftChain, "{", "type", "filter", "hook", "input", "priority", "0;", "policy", "accept;", "}"},
+	} {
+		if err := add(args...); err != nil {
+			return err
+		}
 	}
-	for _, args := range cmds {
-		if _, err := b.run.Run(ctx, "nft", args...); err != nil {
-			return fmt.Errorf("nft init failed at %q: %w", strings.Join(args, " "), err)
+
+	out, err := b.run.Run(ctx, "nft", "list", "chain", nftFamily, nftTable, nftChain)
+	if err != nil {
+		return fmt.Errorf("nft init: read back chain: %w", err)
+	}
+	for _, r := range []struct{ family, set string }{{"ip", nftSet4}, {"ip6", nftSet6}} {
+		if strings.Contains(string(out), r.family+" saddr @"+r.set+" drop") {
+			continue
+		}
+		if err := add("add", "rule", nftFamily, nftTable, nftChain, r.family, "saddr", "@"+r.set, "drop"); err != nil {
+			return err
 		}
 	}
 	return nil

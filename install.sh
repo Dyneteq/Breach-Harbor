@@ -56,7 +56,8 @@ else
 fi
 
 log "Resolving release ($VERSION)..."
-tag="$(curl -fsSL "$api_url" | grep -m1 '"tag_name"' | sed -E 's/.*"tag_name": *"([^"]+)".*/\1/')"
+release="$(curl -fsSL "$api_url")" || die "could not reach $api_url"
+tag="$(printf '%s\n' "$release" | grep -m1 '"tag_name"' | sed -E 's/.*"tag_name": *"([^"]+)".*/\1/')"
 [ -n "$tag" ] || die "could not resolve a release tag from $api_url"
 
 asset="breachharbor_${tag}_${goos}_${goarch}"
@@ -111,4 +112,4 @@ log "Installed breachharbor ${tag} to ${BINDIR}/breachharbor (and ${BINDIR}/bh)"
 log ""
 log "Next steps:"
 log "  breachharbor doctor          # check what's ready, never needs root"
-log "  breachharbor agent flush     # dry-run report, always safe"
+log "  sudo breachharbor agent run  # watch in dry run, blocks nothing"
